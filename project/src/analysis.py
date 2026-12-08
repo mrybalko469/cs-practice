@@ -12,6 +12,14 @@ from load_data import load_rows
 
 CITY_NAMES = {"Seattle": "Сиэтл", "New York": "Нью-Йорк"}
 
+WEATHER_NAMES = {
+    "sun": "солнце",
+    "rain": "дождь",
+    "drizzle": "морось",
+    "fog": "туман",
+    "snow": "снег",
+}
+
 
 # ---------- Простые функции: сумма, среднее, столбец ----------
 
@@ -38,6 +46,42 @@ def mean(values):
 def select(rows, key, value):
     """Только те строки, у которых в поле key стоит value."""
     return [row for row in rows if row[key] == value]
+
+
+# ---------- Группировка по категориям ----------
+
+def count_by(rows, key):
+    """Сколько строк в каждой группе: {группа: количество}."""
+    counts = {}
+    for row in rows:
+        group = row[key]
+        counts[group] = counts.get(group, 0) + 1
+    return counts
+
+
+def sum_by(rows, key, field):
+    """Сумма поля field в каждой группе: {группа: сумма}."""
+    sums = {}
+    for row in rows:
+        group = row[key]
+        sums[group] = sums.get(group, 0) + row[field]
+    return sums
+
+
+def mean_by(rows, key, field):
+    """Среднее поля field в каждой группе: {группа: среднее}."""
+    sums = sum_by(rows, key, field)
+    counts = count_by(rows, key)
+    return {group: sums[group] / counts[group] for group in sums}
+
+
+def key_of_max(values_by_group):
+    """Группа, у которой значение в словаре самое большое."""
+    best = None
+    for group in values_by_group:
+        if best is None or values_by_group[group] > values_by_group[best]:
+            best = group
+    return best
 
 
 def fmt(number, digits=1):
@@ -70,10 +114,36 @@ def section_totals(rows):
     return lines
 
 
+def section_categories(rows):
+    """Пункт 3: категория с самым большим значением."""
+    lines = ["3. Категория с самым большим значением"]
+
+    days = count_by(rows, "weather")
+    top = key_of_max(days)
+    lines.append(f"   Самый частый тип погоды: {WEATHER_NAMES[top]} — "
+                 f"{days[top]} дней из {len(rows)}")
+
+    rain_by_type = mean_by(rows, "weather", "precipitation")
+    top = key_of_max(rain_by_type)
+    lines.append(f"   Тип погоды с самыми большими осадками за день: {WEATHER_NAMES[top]} — "
+                 f"{fmt(rain_by_type[top])} мм в среднем")
+
+    rain_by_city = sum_by(rows, "city", "precipitation")
+    top = key_of_max(rain_by_city)
+    lines.append(f"   Город с наибольшей суммой осадков: {CITY_NAMES[top]} — "
+                 f"{fmt(rain_by_city[top])} мм за 4 года")
+
+    lines.append("   Дней по типам погоды (оба города):")
+    for weather in sorted(days, key=days.get, reverse=True):
+        share = days[weather] / len(rows) * 100
+        lines.append(f"     {WEATHER_NAMES[weather]:<8} {days[weather]:>5} дн. ({fmt(share)}%)")
+    return lines
+
+
 def build_answers(rows):
     """Собирает все ответы в один список строк."""
     lines = []
-    for section in [section_rows, section_totals]:
+    for section in [section_rows, section_totals, section_categories]:
         lines.extend(section(rows))
         lines.append("")
     return lines
