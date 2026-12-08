@@ -12,6 +12,9 @@ from load_data import load_rows
 
 CITY_NAMES = {"Seattle": "Сиэтл", "New York": "Нью-Йорк"}
 
+MONTH_NAMES = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль",
+               "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+
 WEATHER_NAMES = {
     "sun": "солнце",
     "rain": "дождь",
@@ -89,6 +92,21 @@ def years_count(rows):
     return len(set(column(rows, "year")))
 
 
+def monthly_temperature(rows):
+    """Средняя температура дня по месяцам: {номер месяца: °C}."""
+    return mean_by(rows, "month", "temp_mean")
+
+
+def monthly_precipitation(rows):
+    """Осадки по месяцам в среднем за один год: {номер месяца: мм}.
+
+    Складываем осадки каждого месяца за все годы и делим на число лет.
+    """
+    sums = sum_by(rows, "month", "precipitation")
+    years = years_count(rows)
+    return {month: sums[month] / years for month in sums}
+
+
 # ---------- Новые числа, которых нет в CSV ----------
 
 def add_computed_columns(rows):
@@ -161,6 +179,35 @@ def section_categories(rows):
     return lines
 
 
+def section_months(rows):
+    """Пункт 4: значения по месяцам и по годам."""
+    lines = ["4. По месяцам и по годам"]
+    lines.append("   Средняя температура дня (°C) и осадки за месяц (мм, в среднем за год):")
+    lines.append(f"   {'месяц':<10} {'Сиэтл, °C':>10} {'Нью-Йорк, °C':>13}"
+                 f" {'Сиэтл, мм':>10} {'Нью-Йорк, мм':>13}")
+
+    seattle = select(rows, "city", "Seattle")
+    new_york = select(rows, "city", "New York")
+    temp_s, temp_n = monthly_temperature(seattle), monthly_temperature(new_york)
+    rain_s, rain_n = monthly_precipitation(seattle), monthly_precipitation(new_york)
+    for month in range(1, 13):
+        lines.append(f"   {MONTH_NAMES[month - 1]:<10} {fmt(temp_s[month]):>10} {fmt(temp_n[month]):>13}"
+                     f" {fmt(rain_s[month]):>10} {fmt(rain_n[month]):>13}")
+
+    for city, temps, rains in [("Seattle", temp_s, rain_s), ("New York", temp_n, rain_n)]:
+        warm, wet = key_of_max(temps), key_of_max(rains)
+        lines.append(f"   {CITY_NAMES[city]}: самый тёплый месяц — {MONTH_NAMES[warm - 1]} "
+                     f"({fmt(temps[warm])} °C), самый дождливый — {MONTH_NAMES[wet - 1]} "
+                     f"({fmt(rains[wet])} мм)")
+
+    lines.append("   Сумма осадков по годам, мм:")
+    for year in sorted(set(column(rows, "year"))):
+        year_rows = select(rows, "year", year)
+        rain = sum_by(year_rows, "city", "precipitation")
+        lines.append(f"     {year}: Сиэтл {fmt(rain['Seattle'])}, Нью-Йорк {fmt(rain['New York'])}")
+    return lines
+
+
 def section_computed(rows):
     """Пункт 6: числа, которые программа считает сама по формулам."""
     lines = ["6. Новые показатели (их нет в CSV, программа считает сама)"]
@@ -185,7 +232,8 @@ def section_computed(rows):
 def build_answers(rows):
     """Собирает все ответы в один список строк."""
     lines = []
-    for section in [section_rows, section_totals, section_categories, section_computed]:
+    sections = [section_rows, section_totals, section_categories, section_months, section_computed]
+    for section in sections:
         lines.extend(section(rows))
         lines.append("")
     return lines
