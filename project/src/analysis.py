@@ -208,6 +208,53 @@ def section_months(rows):
     return lines
 
 
+def city_summary(rows):
+    """Главные числа по одному городу в виде словаря."""
+    years = years_count(rows)
+    wet_days = total(column(rows, "wet_day"))
+    rain = total(column(rows, "precipitation"))
+    temps = monthly_temperature(rows)
+    return {
+        "temp_mean": mean(column(rows, "temp_mean")),
+        "rain_per_year": rain / years,
+        "wet_days_per_year": wet_days / years,
+        "rain_per_wet_day": rain / wet_days,
+        "season_range": max(temps.values()) - min(temps.values()),
+        "hottest_day": max(column(rows, "temp_max")),
+        "coldest_night": min(column(rows, "temp_min")),
+    }
+
+
+def section_compare(rows):
+    """Пункт 5: сравнение двух групп — Сиэтла и Нью-Йорка."""
+    lines = ["5. Сравнение двух городов: Сиэтл и Нью-Йорк"]
+    summary = {city: city_summary(select(rows, "city", city)) for city in CITY_NAMES}
+    s, n = summary["Seattle"], summary["New York"]
+
+    table = [
+        ("Средняя температура дня, °C", "temp_mean", 1),
+        ("Осадков за год в среднем, мм", "rain_per_year", 1),
+        ("Дней с осадками за год", "wet_days_per_year", 0),
+        ("Осадков на один мокрый день, мм", "rain_per_wet_day", 1),
+        ("Разница самого тёплого и холодного месяца, °C", "season_range", 1),
+        ("Самый жаркий день (temp_max), °C", "hottest_day", 1),
+        ("Самая холодная ночь (temp_min), °C", "coldest_night", 1),
+    ]
+    lines.append(f"   {'показатель':<47} {'Сиэтл':>8} {'Нью-Йорк':>9}")
+    for title, key, digits in table:
+        lines.append(f"   {title:<47} {fmt(s[key], digits):>8} {fmt(n[key], digits):>9}")
+
+    # Короткий вывод: у какого города какой показатель больше.
+    def leader(key):
+        return CITY_NAMES[key_of_max({city: summary[city][key] for city in summary})]
+
+    lines.append(f"   Больше дней с осадками: {leader('wet_days_per_year')}")
+    lines.append(f"   Больше осадков за год: {leader('rain_per_year')}")
+    lines.append(f"   Сильнее осадки за один мокрый день: {leader('rain_per_wet_day')}")
+    lines.append(f"   Сильнее разница зимы и лета: {leader('season_range')}")
+    return lines
+
+
 def section_computed(rows):
     """Пункт 6: числа, которые программа считает сама по формулам."""
     lines = ["6. Новые показатели (их нет в CSV, программа считает сама)"]
@@ -232,7 +279,8 @@ def section_computed(rows):
 def build_answers(rows):
     """Собирает все ответы в один список строк."""
     lines = []
-    sections = [section_rows, section_totals, section_categories, section_months, section_computed]
+    sections = [section_rows, section_totals, section_categories,
+                section_months, section_compare, section_computed]
     for section in sections:
         lines.extend(section(rows))
         lines.append("")
