@@ -84,6 +84,27 @@ def key_of_max(values_by_group):
     return best
 
 
+def years_count(rows):
+    """Сколько разных лет есть в данных."""
+    return len(set(column(rows, "year")))
+
+
+# ---------- Новые числа, которых нет в CSV ----------
+
+def add_computed_columns(rows):
+    """Добавляет в каждую строку три новых поля, которых нет в CSV:
+
+    temp_mean = (temp_max + temp_min) / 2  — средняя температура дня, °C;
+    amplitude = temp_max - temp_min        — суточный перепад температуры, °C;
+    wet_day   = 1, если precipitation > 0  — был ли в этот день хоть какой-то осадок.
+    """
+    for row in rows:
+        row["temp_mean"] = (row["temp_max"] + row["temp_min"]) / 2
+        row["amplitude"] = row["temp_max"] - row["temp_min"]
+        row["wet_day"] = 1 if row["precipitation"] > 0 else 0
+    return rows
+
+
 def fmt(number, digits=1):
     """Число в русском формате: 8604.6 -> '8 604,6'."""
     text = f"{number:,.{digits}f}"
@@ -131,7 +152,7 @@ def section_categories(rows):
     rain_by_city = sum_by(rows, "city", "precipitation")
     top = key_of_max(rain_by_city)
     lines.append(f"   Город с наибольшей суммой осадков: {CITY_NAMES[top]} — "
-                 f"{fmt(rain_by_city[top])} мм за 4 года")
+                 f"{fmt(rain_by_city[top])} мм за {years_count(rows)} года")
 
     lines.append("   Дней по типам погоды (оба города):")
     for weather in sorted(days, key=days.get, reverse=True):
@@ -140,17 +161,38 @@ def section_categories(rows):
     return lines
 
 
+def section_computed(rows):
+    """Пункт 6: числа, которые программа считает сама по формулам."""
+    lines = ["6. Новые показатели (их нет в CSV, программа считает сама)"]
+    lines.append("   Средняя температура дня = (temp_max + temp_min) / 2")
+    lines.append("   Суточный перепад        = temp_max - temp_min")
+    lines.append(f"   Средняя температура дня, оба города: {fmt(mean(column(rows, 'temp_mean')))} °C")
+    lines.append(f"   Средний суточный перепад, оба города: {fmt(mean(column(rows, 'amplitude')))} °C")
+
+    amplitude_by_city = mean_by(rows, "city", "amplitude")
+    for city, name in CITY_NAMES.items():
+        lines.append(f"   Средний перепад, {name}: {fmt(amplitude_by_city[city])} °C")
+
+    lines.append("   Перепад в сухие и в мокрые дни (мокрый день = осадки > 0):")
+    for city, name in CITY_NAMES.items():
+        city_rows = select(rows, "city", city)
+        dry = mean(column(select(city_rows, "wet_day", 0), "amplitude"))
+        wet = mean(column(select(city_rows, "wet_day", 1), "amplitude"))
+        lines.append(f"     {name}: сухой день {fmt(dry)} °C, мокрый день {fmt(wet)} °C")
+    return lines
+
+
 def build_answers(rows):
     """Собирает все ответы в один список строк."""
     lines = []
-    for section in [section_rows, section_totals, section_categories]:
+    for section in [section_rows, section_totals, section_categories, section_computed]:
         lines.extend(section(rows))
         lines.append("")
     return lines
 
 
 def main():
-    rows = load_rows()
+    rows = add_computed_columns(load_rows())
     lines = build_answers(rows)
     print("\n".join(lines))
 
