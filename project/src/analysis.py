@@ -8,7 +8,11 @@
 Запуск из папки проекта:  python src/analysis.py
 """
 
-from load_data import load_rows
+from load_data import PROJECT_DIR, load_rows
+
+RESULTS_FILE = PROJECT_DIR / "results" / "answers.txt"
+QUESTION = ("Как меняются температура и осадки по месяцам в Сиэтле и Нью-Йорке "
+            "и какой из двух городов на самом деле дождливее?")
 
 CITY_NAMES = {"Seattle": "Сиэтл", "New York": "Нью-Йорк"}
 
@@ -278,7 +282,12 @@ def section_computed(rows):
 
 def build_answers(rows):
     """Собирает все ответы в один список строк."""
-    lines = []
+    lines = [
+        "Погода в Сиэтле и Нью-Йорке, 2012–2015",
+        f"Вопрос: {QUESTION}",
+        "Файл: data/source.csv. Все числа ниже посчитаны программой src/analysis.py.",
+        "",
+    ]
     sections = [section_rows, section_totals, section_categories,
                 section_months, section_compare, section_computed]
     for section in sections:
@@ -287,10 +296,19 @@ def build_answers(rows):
     return lines
 
 
+def save_answers(lines, path=RESULTS_FILE):
+    """Записывает строки ответа в текстовый файл."""
+    path.parent.mkdir(exist_ok=True)
+    with open(path, "w", encoding="utf-8") as file:
+        file.write("\n".join(lines))
+
+
 def main():
     rows = add_computed_columns(load_rows())
     lines = build_answers(rows)
     print("\n".join(lines))
+    save_answers(lines)
+    print(f"Ответы записаны в {RESULTS_FILE.relative_to(PROJECT_DIR)}")
 
 
 if __name__ == "__main__":
