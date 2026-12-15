@@ -26,10 +26,15 @@
 | `.env.example` | образец настроек; ключа в нём нет |
 | `output/` | сохранённые ответы модели, чтобы не обращаться к ней повторно |
 
-## Как запустить (Windows, PowerShell)
+## Как запустить
 
 Модели работают на сервере ЮФУ `10.133.23.4`, поэтому из дома сначала подключите
-VPN ЮФУ (OpenVPN) и проверьте `ping 10.133.23.4`.
+VPN ЮФУ (на Windows — OpenVPN, на macOS — Tunnelblick с файлом `client_sfedu.ovpn`)
+и проверьте `ping 10.133.23.4`.
+
+Команды ниже — для macOS (Терминал). На Windows вместо `python3` пишется `python`,
+вместо `source .venv/bin/activate` — `.venv\Scripts\activate`, вместо `cp` — `copy`,
+вместо `open -e` — `notepad`.
 
 Все команды выполняются из папки `project5`:
 
@@ -37,44 +42,54 @@ VPN ЮФУ (OpenVPN) и проверьте `ping 10.133.23.4`.
 cd project5
 ```
 
-1. Установить библиотеки (один раз):
+1. Создать виртуальное окружение и установить библиотеки (один раз):
 
 ```bash
-python -m pip install -r requirements.txt
+python3 -m venv .venv
 ```
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+python3 -m pip install -r requirements.txt
+```
+
+В новом окне Терминала окружение нужно снова включить командой `source .venv/bin/activate`.
 
 2. Создать `.env` из образца и вписать ключ в строку `LLM_API_KEY=`:
 
 ```bash
-copy .env.example .env
+cp .env.example .env
 ```
 
 ```bash
-notepad .env
+open -e .env
 ```
 
 3. Построить индекс (заодно проверяется подключение: печатается число координат вектора):
 
 ```bash
-python build_index.py
+python3 build_index.py
 ```
 
 4. Проверить длину фрагментов токенизатором модели (результат сохранится в `output/tokens.txt`):
 
 ```bash
-python count_tokens.py
+python3 count_tokens.py
 ```
 
 5. Прогнать эксперимент из четырёх вопросов (результат — `output/experiment.md`):
 
 ```bash
-python experiment.py
+python3 experiment.py
 ```
 
 6. По желанию задать свои вопросы (пустая строка — выход):
 
 ```bash
-python ask.py
+python3 ask.py
 ```
 
 Индекс нужно пересобрать (`python build_index.py`), если изменился `corpus.json`,
