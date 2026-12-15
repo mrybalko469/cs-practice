@@ -79,6 +79,8 @@ def add_table(doc, rows):
             cell = table.cell(i, j)
             cp = cell.paragraphs[0]
             cp.paragraph_format.line_spacing = 1.0
+            if i == 0:
+                cp.alignment = WD_ALIGN_PARAGRAPH.CENTER
             add_runs(cp, cell_text, size=12, bold=(i == 0))
     para(doc, "", indent=False)
 
