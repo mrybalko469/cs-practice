@@ -5,13 +5,15 @@
 три фрагмента с id и ответ длиной до MAX_OUTPUT_TOKENS.
 
 Запуск из папки проекта:
-  python count_tokens.py                    — токенизаторы Qwen скачиваются с Hugging Face
+  python count_tokens.py                    — токенизаторы скачиваются с Hugging Face по именам моделей из .env
   python count_tokens.py путь/tokenizer.json — если tokenizer.json выдал преподаватель
 """
 import json
+import os
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
 from tokenizers import Tokenizer
 
 from ask import INSTRUCTIONS, MAX_OUTPUT_TOKENS, TOKEN_BUDGET, TOP_K, build_rag_input
@@ -54,6 +56,7 @@ def check(name: str, tokenizer: Tokenizer, corpus: list[dict]) -> list[str]:
 
 
 def main() -> None:
+    load_dotenv()
     with open(CORPUS_FILE, encoding="utf-8") as file:
         corpus = json.load(file)
 
@@ -61,10 +64,8 @@ def main() -> None:
         tokenizers = {sys.argv[1]: Tokenizer.from_file(sys.argv[1])}
     else:
         tokenizers = {}
-        # Токенизаторы моделей Яндекса не публикуются в виде tokenizer.json, поэтому длину
-        # оцениваем токенизаторами Qwen (модели сервера ЮФУ). Фактический расход токенов
-        # показывает response.usage в ask.py.
-        for name in ("Qwen/Qwen3-Embedding-0.6B", "cyankiwi/Qwen3.8-27B-AWQ-INT4"):
+        for variable in ("EMBEDDING_MODEL", "LLM_MODEL"):
+            name = os.environ[variable]
             try:
                 tokenizers[name] = Tokenizer.from_pretrained(name)
             except Exception as error:  # нет сети до Hugging Face или нет tokenizer.json в репозитории
