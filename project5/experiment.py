@@ -8,6 +8,7 @@
 Запуск из папки проекта:  python experiment.py
 """
 import json
+import os
 import sys
 
 from openai import APIConnectionError, APIStatusError
@@ -69,14 +70,15 @@ def main() -> None:
         try:
             result = answer_question(settings, records, vectors, question)
         except APIConnectionError as error:
-            sys.exit(f"[подключение] Нет связи с {error.request.url} (включён ли VPN ЮФУ?): {error}")
+            sys.exit(f"[подключение] Нет связи с {error.request.url} (есть ли интернет?): {error}")
         except APIStatusError as error:
             sys.exit(f"[запрос к {error.request.url}] Сервер вернул ошибку "
                      f"{error.status_code}: {error.message}")
         result["kind"] = kind
         results.append(result)
 
-    header = (f"Модель эмбеддингов: {settings['embedding_model']}\n\n"
+    header = (f"Модели эмбеддингов: документы — {os.environ['EMB_DOC_MODEL']}, "
+              f"вопросы — {settings['embedding_model']}\n\n"
               f"Языковая модель: {settings['llm_model']}\n\n")
     try:
         OUTPUT_DIR.mkdir(exist_ok=True)

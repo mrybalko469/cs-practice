@@ -1,5 +1,6 @@
 """RAG по корпусу Pro Git: находит три фрагмента, похожих на вопрос, и задаёт вопрос
 модели дважды — с этими фрагментами («С RAG») и без них («Без RAG»).
+Модели — Yandex AI Studio через OpenAI-совместимый API.
 
 Запуск из папки проекта (после python build_index.py):  python ask.py
 """
@@ -32,16 +33,16 @@ INSTRUCTIONS = (
 
 
 def connect() -> dict:
-    """Читает .env и создаёт два клиента: эмбеддинги и языковая модель — на разных портах."""
+    """Читает .env и создаёт клиентов для эмбеддингов и языковой модели.
+    Вопросы кодирует модель EMB_Q_MODEL: у Яндекса для вопросов и документов разные модели."""
     load_dotenv()
     try:
         key = os.environ["LLM_API_KEY"]
         return {
-            "embedding_client": OpenAI(api_key=key, base_url=os.environ["EMBEDDING_BASE_URL"]),
-            "embedding_model": os.environ["EMBEDDING_MODEL"],
+            "embedding_client": OpenAI(api_key=key, base_url=os.environ["EMB_BASE_URL"]),
+            "embedding_model": os.environ["EMB_Q_MODEL"],
             "llm_client": OpenAI(api_key=key, base_url=os.environ["LLM_BASE_URL"]),
             "llm_model": os.environ["LLM_MODEL"],
-            "query_prefix": os.getenv("QUERY_PREFIX", ""),
         }
     except KeyError as error:
         sys.exit(f"[настройки] В файле .env нет переменной {error}")
@@ -63,10 +64,9 @@ def cosine_similarity(a: np.ndarray, b: np.ndarray) -> float:
 
 def search(settings: dict, question: str, records: list[dict],
            vectors: list[np.ndarray]) -> list[tuple[float, dict]]:
-    """Вектор вопроса (та же модель + QUERY_PREFIX) и TOP_K пар (оценка, запись)."""
+    """Вектор вопроса (модель для вопросов) и TOP_K пар (оценка, запись)."""
     response = settings["embedding_client"].embeddings.create(
-        model=settings["embedding_model"], input=[settings["query_prefix"] + question],
-        encoding_format="float")
+        model=settings["embedding_model"], input=question, encoding_format="float")
     question_vector = np.array(response.data[0].embedding)
     results = [(cosine_similarity(question_vector, vector), record)
                for record, vector in zip(records, vectors)]
@@ -85,9 +85,8 @@ def ask_model(settings: dict, user_input: str) -> dict:
     """Один независимый запрос (без previous_response_id) и проверка статуса и токенов."""
     response = settings["llm_client"].responses.create(
         model=settings["llm_model"], instructions=INSTRUCTIONS, input=user_input,
-        max_output_tokens=MAX_OUTPUT_TOKENS, temperature=0,
-        extra_body={"chat_template_kwargs": {"enable_thinking": False}})  # без «рассуждений» Qwen3
-    info = {"status": response.status, "text": response.output_text, "warnings": []}
+        max_output_tokens=MAX_OUTPUT_TOKENS, temperature=0)
+    info = {"status": response.status, "text": response.output_text.strip(), "warnings": []}
     if response.status != "completed":
         info["warnings"].append(f"ответ не завершён: {response.incomplete_details}")
     if response.usage is not None:
@@ -144,7 +143,7 @@ def main() -> None:
             path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
             print(f"\nРезультат сохранён в {path}")
         except APIConnectionError as error:
-            print(f"[подключение] Нет связи с {error.request.url} (включён ли VPN ЮФУ?): {error}")
+            print(f"[подключение] Нет связи с {error.request.url} (есть ли интернет?): {error}")
         except APIStatusError as error:
             print(f"[запрос к {error.request.url}] Сервер вернул ошибку "
                   f"{error.status_code}: {error.message}")

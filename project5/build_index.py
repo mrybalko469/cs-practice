@@ -2,8 +2,9 @@
 
 Читает corpus.json, получает эмбеддинг каждого фрагмента и сохраняет index.json:
 у каждой записи поля id, text, source и полный вектор embedding.
-Индекс нужно пересобрать, если изменился корпус, модель эмбеддингов
-или правила подготовки текста (например, DOCUMENT_PREFIX).
+Фрагменты кодирует модель для документов (EMB_DOC_MODEL): у Яндекса документы и вопросы
+кодируются разными моделями. Индекс нужно пересобрать, если изменился корпус,
+модель эмбеддингов или правила подготовки текста.
 
 Запуск из папки проекта:  python build_index.py
 """
@@ -16,7 +17,7 @@ from openai import APIConnectionError, APIStatusError, OpenAI
 
 CORPUS_FILE = "corpus.json"
 INDEX_FILE = "index.json"
-BATCH_SIZE = 16  # сколько текстов отправляем в одном запросе к модели эмбеддингов
+BATCH_SIZE = 1  # Яндекс принимает в одном запросе эмбеддингов только один текст
 CHECK_ID = "F58"  # знакомый фрагмент, по которому проверяем готовый индекс
 
 
@@ -64,12 +65,11 @@ def check_index(corpus_size: int) -> None:
 def main() -> None:
     load_dotenv()
     try:
-        base_url = os.environ["EMBEDDING_BASE_URL"]
+        base_url = os.environ["EMB_BASE_URL"]
         client = OpenAI(api_key=os.environ["LLM_API_KEY"], base_url=base_url)
-        model = os.environ["EMBEDDING_MODEL"]
+        model = os.environ["EMB_DOC_MODEL"]
     except KeyError as error:
         sys.exit(f"[настройки] В файле .env нет переменной {error}")
-    document_prefix = os.getenv("DOCUMENT_PREFIX", "")
 
     try:
         corpus = read_corpus(CORPUS_FILE)
@@ -83,7 +83,7 @@ def main() -> None:
         print(f"Подключение есть: {model}, координат в векторе: {len(test_vector)}")
         for start in range(0, len(corpus), BATCH_SIZE):
             batch = corpus[start:start + BATCH_SIZE]
-            texts = [document_prefix + record["text"] for record in batch]
+            texts = [record["text"] for record in batch]
             vectors = embed_batch(client, model, texts)
             for record, vector in zip(batch, vectors):
                 records.append({
@@ -92,9 +92,10 @@ def main() -> None:
                     "source": record["source"],
                     "embedding": vector,
                 })
-            print(f"  получено векторов: {len(records)} из {len(corpus)}")
+            if len(records) % 10 == 0 or len(records) == len(corpus):
+                print(f"  получено векторов: {len(records)} из {len(corpus)}")
     except APIConnectionError as error:
-        sys.exit(f"[подключение] Нет связи с {base_url} (включён ли VPN ЮФУ?): {error}")
+        sys.exit(f"[подключение] Нет связи с {base_url} (есть ли интернет?): {error}")
     except APIStatusError as error:
         sys.exit(f"[запрос эмбеддингов] Сервер вернул ошибку {error.status_code}: {error.message}")
     except ValueError as error:
